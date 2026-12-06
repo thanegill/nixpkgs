@@ -128,6 +128,11 @@ in
         ]
       );
 
+      # Restart in place on a switch: stopping nscd in the stop phase leaves it
+      # down through activation and the start phase, and NSS modules such as
+      # nss-systemd (DynamicUser) are only reachable through it.
+      stopIfChanged = false;
+
       # In some configurations, nscd needs to be started as root; it will
       # drop privileges after all the NSS modules have read their
       # configuration files. So prefix the ExecStart command with "!" to

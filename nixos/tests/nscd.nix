@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 let
   # build a getent that itself doesn't see anything in /etc/hosts and
   # /etc/nsswitch.conf, by using libredirect to steer its own requests to
@@ -9,6 +9,16 @@ let
     export NIX_REDIRECTS=/etc/hosts=/dev/null:/etc/nsswitch.conf=/dev/null
     export LD_PRELOAD=${pkgs.libredirect}/lib/libredirect.so
     exec getent $@
+  '';
+
+  # Records whether the DynamicUser of nss-probe-holder resolves, which only
+  # nscd (via nss-systemd) can do.
+  nssProbe = file: ''
+    if ${lib.getExe' pkgs.getent "getent"} passwd nssprobe >/dev/null; then
+      echo ok > ${file}
+    else
+      echo fail > ${file}
+    fi
   '';
 in
 {
@@ -41,7 +51,37 @@ in
         };
       };
 
+      systemd.services.nss-probe-holder = {
+        wantedBy = [ "multi-user.target" ];
+        serviceConfig = {
+          DynamicUser = true;
+          User = "nssprobe";
+          ExecStart = "${lib.getExe' pkgs.coreutils "sleep"} infinity";
+        };
+      };
+
+      # Started in the start phase of a switch, like any changed unit.
+      systemd.services.nss-probe-consumer = {
+        wantedBy = [ "multi-user.target" ];
+        after = [ "nss-probe-holder.service" ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+        };
+        script = nssProbe "/run/nss-probe-consumer";
+      };
+
+      system.activationScripts.nssProbe = nssProbe "/run/nss-probe-activation";
+
       specialisation = {
+        # Changes nscd and the consumer, and slows nscd's start so that a
+        # stop-then-start of nscd reliably loses the race with the consumer.
+        nscdChanged.configuration =
+          { ... }:
+          {
+            systemd.services.nscd.serviceConfig.ExecStartPre = "${lib.getExe' pkgs.coreutils "sleep"} 5";
+            systemd.services.nss-probe-consumer.environment.NSS_PROBE_GENERATION = "changed";
+          };
         withGlibcNscd.configuration =
           { ... }:
           {
@@ -125,6 +165,17 @@ in
       test_dynamic_user()
       test_host_lookups()
       test_nss_myhostname()
+
+      with subtest("a changed nscd is restarted in place and keeps serving lookups"):
+          machine.wait_for_unit("nss-probe-holder.service")
+          machine.succeed("getent passwd nssprobe")
+          machine.succeed("rm -f /run/nss-probe-activation /run/nss-probe-consumer")
+          machine.succeed('${specialisations}/nscdChanged/bin/switch-to-configuration test')
+          activation = machine.succeed("cat /run/nss-probe-activation").strip()
+          consumer = machine.succeed("cat /run/nss-probe-consumer").strip()
+          assert (activation, consumer) == ("ok", "ok"), (
+              f"lookup during activation: {activation}, from a unit started by the switch: {consumer}"
+          )
 
       with subtest("glibc-nscd"):
           machine.succeed('${specialisations}/withGlibcNscd/bin/switch-to-configuration test')
