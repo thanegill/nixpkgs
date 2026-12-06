@@ -607,6 +607,7 @@ in
         wantedBy = [ "multi-user.target" ];
         serviceConfig = {
           Type = "forking";
+          PIDFile = "/run/upsmon.pid";
           ExecStartPre = "${createUpsmonConf}";
           ExecStart = "${cfg.package}/sbin/upsmon -u ${cfg.upsmon.user}";
           ExecReload = "${cfg.package}/sbin/upsmon -c reload";
