@@ -144,6 +144,18 @@ in
       ];
     };
 
+    # The controller rotates its own logs, but not the one of the mongod it
+    # spawns. mongod keeps the file open and is not told to reopen it.
+    services.logrotate.settings.unifi-mongod = {
+      files = "/var/log/unifi/mongod.log";
+      su = "unifi unifi";
+      frequency = "daily";
+      maxsize = "100M";
+      rotate = 7;
+      compress = true;
+      copytruncate = true;
+    };
+
     systemd.services.unifi = {
       description = "UniFi controller daemon";
       wantedBy = [ "multi-user.target" ];

@@ -1,4 +1,4 @@
-{ lib, ... }:
+{ lib, pkgs, ... }:
 
 {
   name = "unifi";
@@ -12,6 +12,8 @@
 
   nodes.machine = {
     services.unifi.enable = true;
+    # The test instrumentation disables it.
+    services.logrotate.enable = true;
   };
 
   testScript = ''
@@ -26,6 +28,12 @@
 
     status = json.loads(machine.succeed("curl --silent --show-error --fail-with-body http://localhost:8880/status"))
     assert status["meta"]["rc"] == "ok"
+
+    with subtest("mongod.log is rotated"):
+        machine.wait_until_succeeds("test -s /var/log/unifi/mongod.log")
+        machine.succeed("${lib.getExe pkgs.logrotate} --force /etc/logrotate.conf")
+        machine.succeed("test -s /var/log/unifi/mongod.log.1.gz")
+        machine.succeed("pgrep mongod")
 
     machine.succeed("systemctl stop unifi.service")
     machine.succeed("systemctl show unifi.service | grep -q 'ActiveState=inactive'")
