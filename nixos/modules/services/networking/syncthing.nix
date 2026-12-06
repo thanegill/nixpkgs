@@ -65,7 +65,7 @@ let
   grep = lib.getExe pkgs.gnugrep;
   updateConfig = pkgs.writers.writeBash "merge-syncthing-config" (
     ''
-      set -efu
+      set -efu -o pipefail
 
       # be careful not to leak secrets in the filesystem or in process listings
       umask 0077
@@ -79,8 +79,11 @@ let
                   >"$RUNTIME_DIRECTORY/api_key"
           do sleep 1; done
           (printf "X-API-Key: "; cat "$RUNTIME_DIRECTORY/api_key") >"$RUNTIME_DIRECTORY/headers"
+          # --retry-all-errors would also retry a rejected (4xx) request 1000
+          # times, since --fail-with-body turns it into an error.
           ${pkgs.curl}/bin/curl -sSLk -H "@$RUNTIME_DIRECTORY/headers" \
-              --retry 1000 --retry-delay 1 --retry-all-errors \
+              --fail-with-body \
+              --retry 1000 --retry-delay 1 --retry-connrefused \
               "$@"
       }
 
@@ -344,8 +347,8 @@ let
       '')
     + ''
       # restart Syncthing if required
-      if curl ${curlAddressArgs "/rest/config/restart-required"} |
-         ${jq} -e .requiresRestart > /dev/null; then
+      restart_required="$(curl ${curlAddressArgs "/rest/config/restart-required"})"
+      if printf %s "$restart_required" | ${jq} -e .requiresRestart > /dev/null; then
           curl -X POST ${curlAddressArgs "/rest/system/restart"}
       fi
     ''

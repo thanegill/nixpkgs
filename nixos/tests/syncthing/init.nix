@@ -25,6 +25,13 @@ in
     };
   };
 
+  containers.rejected = {
+    services.syncthing = {
+      enable = true;
+      settings.options.reconnectionIntervalS = "not-a-number";
+    };
+  };
+
   testScript = ''
     machine.wait_for_unit("syncthing-init.service")
     config = machine.succeed("cat /var/lib/syncthing/.config/syncthing/config.xml")
@@ -32,5 +39,12 @@ in
     assert "testFolder" in config
     assert "${testId}" in config
     assert "guiUser" in config
+
+    with subtest("syncthing-init fails when the API rejects a setting"):
+        rejected.wait_until_succeeds("systemctl is-failed syncthing-init.service", timeout=120)
+        rejected.succeed(
+            "journalctl -b -u syncthing-init.service --no-pager"
+            + " | grep -F 'cannot unmarshal string'"
+        )
   '';
 }
