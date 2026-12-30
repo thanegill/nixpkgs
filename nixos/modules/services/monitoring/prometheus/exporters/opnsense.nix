@@ -51,6 +51,16 @@ in
         File containing the api secret.
       '';
     };
+    instanceLabel = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      example = "firewall";
+      description = ''
+        Value of the `opnsense_instance` label on every metric.
+        The exporter does not start without it, so set it either here or with
+        `--exporter.instance-label` in `extraFlags`.
+      '';
+    };
     user = mkOption {
       type = types.str;
       default = "opnsense";
@@ -86,6 +96,7 @@ in
   };
   serviceOpts = {
     environment = {
+      OPNSENSE_EXPORTER_INSTANCE_LABEL = cfg.instanceLabel;
       OPS_API_KEY_FILE = mkIf (cfg.apiKeyFile != null) "%d/opnsense.api-key";
       OPS_API_SECRET_FILE = mkIf (cfg.apiSecretFile != null) "%d/opnsense.api-secret";
     };

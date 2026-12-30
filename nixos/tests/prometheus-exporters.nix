@@ -1376,7 +1376,7 @@ let
           opnsenseServerProtocol = "http";
           apiKeyFile = pkgs.writeText "opnsense-api-key" "test-key";
           apiSecretFile = pkgs.writeText "opnsense-api-secret" "test-secret";
-          extraFlags = [ "--exporter.instance-label=test" ];
+          instanceLabel = "test";
         };
         metricProvider = {
           services.nginx = {
@@ -1392,7 +1392,7 @@ let
           wait_for_open_port(80)
           wait_for_unit("prometheus-opnsense-exporter.service")
           wait_for_open_port(9144)
-          succeed("curl -sSf http://localhost:9144/metrics | grep 'opnsense_up{.*} 1'")
+          succeed("curl -sSf http://localhost:9144/metrics | grep 'opnsense_up{.*opnsense_instance=\"test\".*} 1'")
         '';
       };
 
