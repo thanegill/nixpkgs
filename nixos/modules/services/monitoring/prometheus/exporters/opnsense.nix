@@ -7,9 +7,10 @@
 let
   cfg = config.services.prometheus.exporters.opnsense;
   inherit (lib)
+    mkIf
     mkOption
+    optional
     types
-    optionalString
     concatStringsSep
     concatMapStringsSep
     ;
@@ -84,13 +85,16 @@ in
     };
   };
   serviceOpts = {
+    environment = {
+      OPS_API_KEY_FILE = mkIf (cfg.apiKeyFile != null) "%d/opnsense.api-key";
+      OPS_API_SECRET_FILE = mkIf (cfg.apiSecretFile != null) "%d/opnsense.api-secret";
+    };
     serviceConfig = {
       AmbientCapabilities = [ "CAP_NET_BIND_SERVICE" ];
       CapabilityBoundingSet = [ "CAP_NET_BIND_SERVICE" ];
-      LoadCredential = [
-        "${optionalString (cfg.apiKeyFile != null) "opnsense.api-key=${cfg.apiKeyFile}"}"
-        "${optionalString (cfg.apiSecretFile != null) "opnsense.api-secret=${cfg.apiSecretFile}"}"
-      ];
+      LoadCredential =
+        optional (cfg.apiKeyFile != null) "opnsense.api-key:${cfg.apiKeyFile}"
+        ++ optional (cfg.apiSecretFile != null) "opnsense.api-secret:${cfg.apiSecretFile}";
       MemoryDenyWriteExecute = true;
       NoNewPrivileges = true;
       ProtectClock = true;

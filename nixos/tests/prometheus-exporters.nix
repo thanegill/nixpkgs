@@ -1367,6 +1367,35 @@ let
           };
       };
 
+    opnsense =
+      { pkgs, ... }:
+      {
+        exporterConfig = {
+          enable = true;
+          opnsenseServerAddress = "127.0.0.1";
+          opnsenseServerProtocol = "http";
+          apiKeyFile = pkgs.writeText "opnsense-api-key" "test-key";
+          apiSecretFile = pkgs.writeText "opnsense-api-secret" "test-secret";
+          extraFlags = [ "--exporter.instance-label=test" ];
+        };
+        metricProvider = {
+          services.nginx = {
+            enable = true;
+            virtualHosts.localhost = {
+              basicAuth.test-key = "test-secret";
+              root = pkgs.writeTextDir "api/core/system/status" (builtins.toJSON { metadata.system.status = 2; });
+            };
+          };
+        };
+        exporterTest = ''
+          wait_for_unit("nginx.service")
+          wait_for_open_port(80)
+          wait_for_unit("prometheus-opnsense-exporter.service")
+          wait_for_open_port(9144)
+          succeed("curl -sSf http://localhost:9144/metrics | grep 'opnsense_up{.*} 1'")
+        '';
+      };
+
     pgbouncer =
       { pkgs, lib, ... }:
       {
